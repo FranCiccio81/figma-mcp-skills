@@ -435,10 +435,16 @@
     "title": "Importer mon CV",
     "intro": "Importez votre CV (nous en extrayons les informations), puis relisez chaque élément avant qu'il ne rejoigne votre profil.",
     "constraints": "Formats acceptés : PDF et DOCX — 10 Mo maximum, 5 imports par jour.",
+    "dropzone": {
+      "label": "Glissez votre CV ici",
+      "browse": "ou parcourez vos fichiers",
+      "release": "Relâchez pour déposer votre CV"
+    },
     "fileLabel": "Fichier CV (PDF ou DOCX)",
     "chooseAnotherFile": "Choisir un autre fichier",
     "retry": "Réessayer",
     "uploading": "Envoi du fichier…",
+    "uploadingFile": "Envoi de {name} ({size})…",
     "steps": {
       "reading": "Lecture du document",
       "extracting": "Extraction des informations",
@@ -464,7 +470,8 @@
       "noOverwrite": "Les informations que vous avez déjà saisies ou confirmées ne sont jamais écrasées.",
       "partialWarnings": "Certaines sections n'ont pas pu être entièrement extraites : {list}. Les champs concernés sont marqués “À vérifier”.",
       "toVerify": "À vérifier",
-      "confidence": "Extrait du CV — confiance {percent} %. Vérifiez cette information : en dessous de 50 %, elle n'est pas utilisée pour vos scores.",
+      "confidence": "Extrait du CV — confiance {percent} %",
+      "confidenceLow": "Extrait du CV — confiance {percent} %. En dessous de 50 %, cette information n'est pas utilisée pour vos scores tant que vous ne l'avez pas vérifiée.",
       "evidenceLabel": "Citation du CV :",
       "noEvidence": "Aucune citation disponible pour cet élément.",
       "present": "aujourd'hui",

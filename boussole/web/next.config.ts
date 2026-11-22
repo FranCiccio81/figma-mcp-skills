@@ -37,25 +37,17 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          {
-            // `unsafe-inline` sur les styles : Next injecte ses styles en
-            // ligne. Les scripts, eux, ne l'ont pas — c'est le vecteur qui
-            // compte pour du contenu affiché depuis des CV et des offres.
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "script-src 'self'",
-              "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data:",
-              "font-src 'self'",
-              // Le navigateur ne parle jamais directement à l'API (D11).
-              "connect-src 'self'",
-              "frame-ancestors 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-              "object-src 'none'",
-            ].join("; "),
-          },
+          // PAS de `Content-Security-Policy` ici : elle est posée par
+          // `middleware.ts`, qui seul peut y mettre un nonce par requête.
+          //
+          // En laisser une ici ne casserait rien — vérifié en la remettant :
+          // le `set()` du middleware REMPLACE l'en-tête de cette
+          // configuration, et c'est la politique au nonce qui est servie.
+          // C'est précisément pourquoi il ne faut pas en laisser : elle
+          // serait silencieusement SANS EFFET. Quelqu'un la durcirait ici en
+          // croyant protéger le site, sans que rien ne change et sans qu'un
+          // test ne le dise. La politique en vigueur doit être celle qu'on
+          // lit. Voir `lib/csp.ts`.
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },

@@ -131,6 +131,31 @@ else
   rouge "révision $courante, attendue $attendue"
 fi
 
+# ------------------------------------------------------- 6. site interactif
+echo
+echo "6. Le site RÉAGIT-il ? (pas seulement : répond-il ?)"
+# Un site peut répondre 200, servir tout son HTML, poser ses cookies — et
+# n'avoir aucun bouton vivant. C'est arrivé : une CSP sans nonce bloque les
+# scripts en ligne par lesquels Next livre ses composants, React ne s'hydrate
+# pas, et rien n'est cliquable. Aucun contrôle d'en-tête ne voit ça : il faut
+# un navigateur.
+if command -v node >/dev/null 2>&1 \
+   && node -e "require('playwright')" >/dev/null 2>&1; then
+  if node web/scripts/verifier-hydratation.js "https://$DOMAINE"; then
+    vert "les pages s'hydratent — le site est utilisable"
+  else
+    rouge "le site s'affiche mais ne RÉAGIT PAS. Vérifier l'en-tête CSP :
+      curl -sD- https://$DOMAINE/connexion | grep -i content-security
+      Il doit porter un 'nonce-...'. Voir web/lib/csp.ts."
+  fi
+else
+  jaune "Playwright absent : contrôle d'interactivité non joué. À lancer
+      depuis un poste qui en dispose :
+      node web/scripts/verifier-hydratation.js https://$DOMAINE
+      Sans lui, un site entièrement inerte passerait tous les contrôles
+      ci-dessus."
+fi
+
 # ----------------------------------------------------------------- verdict
 echo
 if [ "$ECHECS" -eq 0 ] && [ "$AVERTISSEMENTS" -eq 0 ]; then

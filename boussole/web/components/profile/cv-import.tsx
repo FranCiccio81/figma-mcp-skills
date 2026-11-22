@@ -14,12 +14,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { FileUp } from "lucide-react";
+import { FileUp, Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { isApiProblem } from "@/lib/api/client";
+import { formatFileSize } from "@/lib/format";
 import {
   applyCvDocument,
   CV_MAX_FILE_BYTES,
@@ -193,9 +194,13 @@ function ReviewItem({
               ) : null}
               {confidence !== undefined ? (
                 <p className="flex flex-wrap items-center gap-2 text-xs">
-                  {/* Microcopie M3-d complète : le pourcentage NE suffit pas,
-                      la conséquence (< 50 % = non utilisé pour les scores)
-                      fait partie du libellé (04 §M3-d). */}
+                  {/* Microcopie M3-d : le pourcentage ne suffit pas, la
+                      conséquence fait partie du libellé — mais seulement LÀ OÙ
+                      ELLE S'APPLIQUE. Portée par les quatorze lignes d'une
+                      proposition ordinaire, la même phrase de 110 caractères
+                      devenait un mur qu'on cesse de lire, y compris sur la
+                      seule ligne où elle comptait. La règle générale est
+                      énoncée une fois, dans l'introduction de l'écran. */}
                   <span
                     className={clsx(
                       "rounded-md px-2 py-1 font-medium",
@@ -204,7 +209,9 @@ function ReviewItem({
                         : "bg-feedback-info-surface text-feedback-info",
                     )}
                   >
-                    {t("confidence", { percent: Math.round(confidence * 100) })}
+                    {t(lowConfidence ? "confidenceLow" : "confidence", {
+                      percent: Math.round(confidence * 100),
+                    })}
                   </span>
                   {lowConfidence ? (
                     <span className="font-medium text-feedback-warning">{t("toVerify")}</span>
@@ -252,6 +259,11 @@ export function CvImport() {
   const [includeHeadline, setIncludeHeadline] = useState(false);
   const [includeSummary, setIncludeSummary] = useState(false);
   const [applied, setApplied] = useState(false);
+  // Profondeur de survol, et non un simple booléen : `dragleave` se déclenche
+  // aussi en passant de la zone à son `<label>` enfant, ce qui faisait
+  // clignoter l'état actif. On compte les entrées et les sorties.
+  const survolRef = useRef(0);
+  const [survole, setSurvole] = useState(false);
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => uploadCvDocument(file),
@@ -348,6 +360,42 @@ export function CvImport() {
     uploadMutation.mutate(file);
   };
 
+  /**
+   * Glisser-déposer. Il DOUBLE l'input fichier, il ne le remplace pas :
+   * déposer un fichier est un geste de pointeur, inutilisable au clavier et
+   * difficile avec une motricité réduite (WCAG 2.1 AA, 2.5.1 et 2.5.7). Le
+   * `<label>` reste donc la cible cliquable et focalisable de toute la zone.
+   *
+   * `preventDefault()` sur `dragover` ET `dragenter` : sans lui, le
+   * navigateur garde la main et `drop` ne se déclenche jamais — la zone
+   * aurait l'air de fonctionner et ouvrirait le PDF dans un onglet.
+   */
+  const onDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    survolRef.current += 1;
+    setSurvole(true);
+  };
+
+  const onDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+  };
+
+  const onDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    survolRef.current = Math.max(0, survolRef.current - 1);
+    if (survolRef.current === 0) setSurvole(false);
+  };
+
+  const onDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    survolRef.current = 0;
+    setSurvole(false);
+    if (uploadMutation.isPending) return;
+    // Un seul fichier, comme l'input sans `multiple` : déposer un dossier
+    // entier ne doit pas lancer cinq imports et épuiser le quota.
+    handleFile(event.dataTransfer.files?.[0] ?? null);
+  };
+
   const resetToUpload = () => {
     setDocumentId(null);
     setCheckedIds(null);
@@ -440,27 +488,77 @@ export function CvImport() {
           {uploadErrorKey ? (
             <Alert variant="error">{t(`errors.${uploadErrorKey}`)}</Alert>
           ) : null}
-          <div className="space-y-1.5">
-            <label htmlFor={fileInputId} className="block text-sm font-medium text-content">
-              {t("fileLabel")}
-            </label>
-            <p id={`${fileInputId}-description`} className="text-sm text-content-secondary">
-              {t("constraints")}
-            </p>
+
+          {/* L'input vient AVANT le label : `peer` ne porte que sur un frère
+              suivant. C'est ce qui permet de garder un vrai input fichier
+              (clavier, lecteurs d'écran, dialogue natif) tout en dessinant
+              l'anneau de focus sur la zone entière, visible et au contraste
+              requis — un input masqué sans cette bascule serait focalisable
+              sans que rien ne le montre. */}
+          <div
+            onDragEnter={onDragEnter}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+            className="relative"
+          >
             <input
               ref={fileInputRef}
               id={fileInputId}
               type="file"
               accept=".pdf,.docx"
               disabled={uploadMutation.isPending}
+              aria-label={t("fileLabel")}
               aria-describedby={`${fileInputId}-description`}
               onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
-              className="block w-full min-h-11 max-w-md cursor-pointer rounded-md border border-border bg-surface text-sm text-content file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-l-md file:border-0 file:bg-surface-muted file:px-4 file:text-sm file:font-medium file:text-content focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+              className="peer sr-only"
             />
+            <label
+              htmlFor={fileInputId}
+              className={clsx(
+                "flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors",
+                "peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-focus",
+                uploadMutation.isPending
+                  ? "cursor-progress border-border bg-surface-muted"
+                  : "cursor-pointer border-border bg-surface hover:border-border-strong hover:bg-surface-muted",
+                survole && !uploadMutation.isPending &&
+                  "border-action-primary bg-surface-muted",
+              )}
+            >
+              <FileUp
+                aria-hidden="true"
+                className={clsx(
+                  "h-8 w-8",
+                  survole ? "text-action-primary" : "text-content-secondary",
+                )}
+              />
+              <span className="text-sm font-medium text-content">
+                {survole ? t("dropzone.release") : t("dropzone.label")}
+              </span>
+              {!survole ? (
+                <span className="text-sm text-content-secondary underline">
+                  {t("dropzone.browse")}
+                </span>
+              ) : null}
+            </label>
           </div>
+          <p id={`${fileInputId}-description`} className="text-sm text-content-secondary">
+            {t("constraints")}
+          </p>
+
           {uploadMutation.isPending ? (
-            <p role="status" aria-live="polite" className="text-sm text-content-secondary">
-              {t("uploading")}
+            <p
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 text-sm text-content-secondary"
+            >
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              {lastFile
+                ? t("uploadingFile", {
+                    name: lastFile.name,
+                    size: formatFileSize(lastFile.size, locale),
+                  })
+                : t("uploading")}
             </p>
           ) : null}
         </div>

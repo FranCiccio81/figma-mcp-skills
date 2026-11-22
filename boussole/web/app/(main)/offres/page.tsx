@@ -58,11 +58,32 @@ const CONTRACT_VALUES: ReadonlySet<string> = new Set([
 /** État complet de l'écran, sérialisé dans l'URL (`?q=…&remote=…`). */
 interface ListState extends JobFiltersValue {
   q: string;
-  /** `relevance` (défaut), `date` ou `match` (M3 — profil validé requis côté API). */
+  /**
+   * `match` (défaut), `relevance` ou `date`.
+   *
+   * Le défaut était `relevance`, et c'est l'API qui en souffrait : son
+   * propre défaut EST `match` (`GET /jobs`, `sort: SortMode = "match"`),
+   * avec repli automatique sur la pertinence quand l'utilisateur n'a pas de
+   * profil validé — donc aucun risque. Mais le front envoyait toujours un
+   * `sort` explicite, et écrasait ce bon défaut par un moins bon.
+   *
+   * Résultat visible : après avoir déposé son CV, on arrivait sur une liste
+   * d'offres SANS aucun score, dans un ordre arbitraire — un poste React en
+   * tête pour un profil Python. La promesse du produit était à un menu
+   * déroulant de distance, et rien ne l'indiquait.
+   */
   sort: JobSort;
 }
 
 const SORT_VALUES: ReadonlySet<string> = new Set(["relevance", "date", "match"]);
+
+/**
+ * Tri par défaut — le MÊME que celui de `GET /jobs` côté API.
+ *
+ * Les deux doivent rester d'accord : si le front en choisit un autre, il
+ * l'impose en paramètre et le défaut du serveur ne s'applique jamais.
+ */
+const DEFAULT_SORT: JobSort = "match";
 
 function parseIntOrNull(raw: string | null): number | null {
   if (!raw) return null;
@@ -81,7 +102,7 @@ function parseListState(searchParams: URLSearchParams): ListState {
     salaryMin: parseIntOrNull(searchParams.get("salary_min")),
     postedSince: parseIntOrNull(searchParams.get("posted_since")),
     savedOnly: searchParams.get("saved_only") === "1",
-    sort: ((raw) => (raw && SORT_VALUES.has(raw) ? (raw as JobSort) : "relevance"))(
+    sort: ((raw) => (raw && SORT_VALUES.has(raw) ? (raw as JobSort) : DEFAULT_SORT))(
       searchParams.get("sort"),
     ),
   };
@@ -96,7 +117,7 @@ function serializeListState(state: ListState): string {
   if (state.salaryMin !== null) search.set("salary_min", String(state.salaryMin));
   if (state.postedSince !== null) search.set("posted_since", String(state.postedSince));
   if (state.savedOnly) search.set("saved_only", "1");
-  if (state.sort !== "relevance") search.set("sort", state.sort);
+  if (state.sort !== DEFAULT_SORT) search.set("sort", state.sort);
   return search.toString();
 }
 
