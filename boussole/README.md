@@ -217,9 +217,69 @@ attente d'une décision qui n'est pas technique.
 
 | Source | État du code | Ce qui manque |
 |--------|--------------|---------------|
+| **Job-Room (SECO)** — bourse officielle suisse | connecteur complet, vérifié contre l'API réelle : 4 364 offres de Vaud et Genève ingérées | une **autorisation écrite du SECO** (voir ci-dessous) |
 | **France Travail** | connecteur complet (OAuth2, pagination, curseur incrémental) | des identifiants — inscription libre sur [francetravail.io](https://francetravail.io), application « Offres d'emploi v2 » |
 | **Greenhouse** / **Lever** | connecteurs complets, aucune authentification requise | une décision sur les CGU, board par board (🟡 Q3) |
 | **Corpus de démonstration** | 12 offres FICTIVES | rien — mais il **refuse** de s'activer hors développement, et c'est délibéré (D34) |
+
+### Suisse — ce que disent les droits d'usage du SECO
+
+La bourse officielle `job-room.ch` expose une API de recherche publique qui
+rend des offres structurées : employeur, commune, coordonnées, durée du
+contrat, et le lien vers l'annonce d'origine. Le connecteur est écrit et
+vérifié contre elle.
+
+Mais les [informations juridiques du SECO](https://www.arbeit.swiss/fr/informations-juridiques),
+auxquelles le pied de page de job-room renvoie sous « Droits d'usage », sont
+explicites :
+
+> « Les droits d'auteur et tous les autres droits liés aux contenus, **postes
+> vacants**, illustrations […] sont propriété exclusive du SECO […]. **La
+> reproduction de chacun de ces éléments requiert préalablement une
+> autorisation écrite des détenteurs des droits d'auteur.** »
+
+et, deux phrases plus loin :
+
+> « La mention d'**hyperliens** vers www.travail.swiss **n'est pas considérée
+> comme une intégration**. »
+
+Autrement dit : **renvoyer vers une offre est permis, la reproduire demande
+une autorisation écrite**. Le `robots.txt` du site ajoute « Do not crawl Job
+Adverts ».
+
+C'est pourquoi le drapeau ne suffit pas. Le connecteur **refuse de se
+construire** tant qu'aucune référence d'autorisation n'est enregistrée :
+
+```bash
+FEATURE_SOURCE_JOB_ROOM=true
+INGESTION_JOB_ROOM_CANTONS="VD,GE"
+INGESTION_JOB_ROOM_AUTORISATION="<référence du courrier d'accord du SECO>"
+```
+
+Le SECO gère des comptes d'accès API — son portail d'administration comporte
+un écran « Gérer les utilisateurs API » avec un contact technique. C'est la
+porte à laquelle frapper.
+
+### Ce que cette source ne publie pas
+
+Vérifié sur 100 offres réelles de Vaud et Genève : le lien d'origine,
+l'employeur, la commune et les coordonnées sont présents sur 100/100, et la
+durée du contrat est structurée. En revanche **le télétravail, l'expérience
+exigée et les niveaux de langue ne sont jamais renseignés**. Le connecteur
+les laisse inconnus plutôt que de les deviner : les compétences, elles, sont
+tirées du texte de l'annonce par les règles d'extraction.
+
+### LinkedIn, Glassdoor et les agrégateurs commerciaux
+
+Non, et ce n'est pas une prudence excessive. Leurs conditions d'utilisation
+interdisent explicitement l'accès automatisé et la réutilisation des
+annonces ; ni l'un ni l'autre n'offre d'API publique de recherche d'offres
+(celles de LinkedIn sont réservées à des partenaires sous contrat). Il n'y a
+pas de voie d'autorisation ouverte pour un produit comme celui-ci, et
+LinkedIn poursuit activement les réutilisations automatisées.
+
+La différence avec le SECO tient en une phrase : chez le SECO, une porte
+existe et elle est écrite dans leurs conditions. Ailleurs, il n'y en a pas.
 
 Activer France Travail, une fois la question juridique tranchée :
 

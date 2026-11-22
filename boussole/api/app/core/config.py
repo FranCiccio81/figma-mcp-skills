@@ -183,6 +183,12 @@ class Settings(BaseSettings):
     #: ne suffit pas à l'activer en staging ou en production.
     feature_source_demo: bool = False
 
+    #: Bourse officielle de l'emploi du SECO (Suisse). Le drapeau ne suffit
+    #: PAS : il faut aussi INGESTION_JOB_ROOM_AUTORISATION, la référence de
+    #: l'autorisation écrite qu'exigent les droits d'usage du SECO. Voir
+    #: app/modules/ingestion/connectors/job_room.py.
+    feature_source_job_room: bool = False
+
     # Observabilité (D20). ``SENTRY_DSN`` est LU (app/core/observability.py) :
     # renseigné, il fait remonter les erreurs et les alertes de conformité ;
     # renseigné sans le paquet installé, le démarrage échoue plutôt que de

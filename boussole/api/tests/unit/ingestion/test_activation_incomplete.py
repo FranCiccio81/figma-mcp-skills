@@ -41,6 +41,8 @@ def _configurer(monkeypatch: pytest.MonkeyPatch, **valeurs: str) -> None:
         "INGESTION_FRANCE_TRAVAIL_CLIENT_SECRET",
         "INGESTION_GREENHOUSE_BOARDS",
         "INGESTION_LEVER_SITES",
+        "INGESTION_JOB_ROOM_CANTONS",
+        "INGESTION_JOB_ROOM_AUTORISATION",
     ):
         monkeypatch.delenv(nom, raising=False)
     for nom, valeur in valeurs.items():
@@ -150,3 +152,113 @@ class TestLeMessageDitQuoiFaire:
             _build_connector(slug)
 
         assert "découverte automatique" in str(echec.value)
+
+
+class TestLaBourseOfficielleSuisseExigeUneAutorisation:
+    """Le cas le plus important de ce fichier, parce qu'il ne protège pas
+    d'une erreur de configuration mais d'une faute.
+
+    Les droits d'usage du SECO sont explicites : « La reproduction de chacun
+    de ces éléments requiert préalablement une autorisation écrite des
+    détenteurs des droits d'auteur », et « postes vacants » y est nommé. Le
+    drapeau ``FEATURE_SOURCE_JOB_ROOM`` dit « nous avons tranché la
+    question » ; il ne dit pas « nous avons l'autorisation ». La référence de
+    l'autorisation est donc une PRÉCONDITION TECHNIQUE : sans elle, le
+    connecteur ne se construit pas, drapeau levé ou non.
+    """
+
+    def test_sans_reference_dautorisation_le_connecteur_refuse(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _configurer(monkeypatch, INGESTION_JOB_ROOM_CANTONS="VD,GE")
+
+        with pytest.raises(SourceMalConfiguree) as echec:
+            _build_connector("job-room")
+
+        assert "INGESTION_JOB_ROOM_AUTORISATION" in str(echec.value)
+
+    def test_le_message_dit_ce_quexige_le_seco(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Une erreur qui dit seulement « variable manquante » invite à la
+        remplir avec n'importe quoi. Celle-ci dit POURQUOI."""
+        _configurer(monkeypatch, INGESTION_JOB_ROOM_CANTONS="VD")
+
+        with pytest.raises(SourceMalConfiguree) as echec:
+            _build_connector("job-room")
+
+        message = str(echec.value)
+        assert "AUTORISATION ÉCRITE PRÉALABLE" in message
+        assert "hyperliens" in message  # ce qui, lui, reste permis
+
+    def test_une_autorisation_blanche_ne_compte_pas(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Des espaces dans la variable sont une case cochée, pas une preuve."""
+        _configurer(
+            monkeypatch,
+            INGESTION_JOB_ROOM_CANTONS="VD",
+            INGESTION_JOB_ROOM_AUTORISATION="   ",
+        )
+
+        with pytest.raises(SourceMalConfiguree):
+            _build_connector("job-room")
+
+    def test_sans_canton_le_connecteur_refuse_aussi(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _configurer(monkeypatch, INGESTION_JOB_ROOM_AUTORISATION="SECO-2026-001")
+
+        with pytest.raises(SourceMalConfiguree) as echec:
+            _build_connector("job-room")
+
+        assert "INGESTION_JOB_ROOM_CANTONS" in str(echec.value)
+
+    def test_avec_les_deux_le_connecteur_se_construit(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """La contrepartie : la garde ne doit pas bloquer une activation
+        complète et autorisée."""
+        _configurer(
+            monkeypatch,
+            INGESTION_JOB_ROOM_CANTONS="VD,GE",
+            INGESTION_JOB_ROOM_AUTORISATION="SECO, courriel du 2026-11-22",
+        )
+
+        connecteur = _build_connector("job-room")
+
+        assert connecteur.slug == "job-room"
+
+    def test_le_drapeau_est_a_false_par_defaut(self) -> None:
+        from app.core.config import Settings
+
+        assert Settings().feature_source_job_room is False
+
+
+class TestLaBaseLegaleEstEcriteDansLeCode:
+    """Une base légale qui vit dans la tête de celui qui a écrit le
+    connecteur disparaît avec lui. Ces citations sont la seule trace que
+    la prochaine personne lira."""
+
+    @staticmethod
+    def _source() -> str:
+        from pathlib import Path
+
+        import app.modules.ingestion.connectors.job_room as module
+
+        return Path(module.__file__).read_text(encoding="utf-8")
+
+    def test_le_module_cite_les_droits_dusage(self) -> None:
+        source = self._source()
+
+        assert "autorisation écrite" in source
+        assert "hyperliens" in source
+
+    def test_le_module_dit_ou_il_a_lu_ces_termes(self) -> None:
+        """Une citation sans source ne se vérifie pas."""
+        assert "arbeit.swiss/fr/informations-juridiques" in self._source()
+
+    def test_le_module_signale_le_robots_txt(self) -> None:
+        """« Do not crawl Job Adverts » : le chemin de l'API n'y figure pas,
+        mais taire l'existence de cette ligne serait la contourner."""
+        assert "robots.txt" in self._source()

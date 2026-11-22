@@ -51,6 +51,11 @@ CONF_LECTURE = 0.5
 
 _SECTIONS_REQUISES = (
     "competences", "competences requises", "competences techniques",
+    # Relevés tels quels sur des annonces suisses réelles — sans eux, ces
+    # titres eux-mêmes finissaient en « compétence exigée ».
+    "competences cles", "qualites personnelles", "qualites requises",
+    "votre profil", "votre mission", "vos missions", "vos taches",
+    "vos responsabilites", "votre travail", "ce que nous attendons de vous",
     "profil recherche", "profil", "pre requis", "prerequis", "requis",
     "requirements", "required skills", "must have", "skills",
     "ce que nous attendons", "votre profil", "stack technique", "stack",
@@ -99,13 +104,73 @@ def _libelles(corps: str) -> list[str]:
     ]
 
 
+#: Résidus de conversion rencontrés dans de VRAIES annonces suisses, mesurés
+#: sur 100 descriptions de la bourse officielle : gras Markdown (68), mention
+#: de genre « (H/F) » (39), échappements « \\* » (35), balises de suivi du
+#: diffuseur (25), en-têtes HTML « meta-… » (23), images Markdown (22),
+#: soulignements de titre (18), dates en clair (14).
+#:
+#: Sans ce nettoyage, les règles tiraient de ces annonces des « compétences »
+#: comme « 19 Nov 2026 », « F) – Horlogerie** » ou
+#: « meta-viewport: width=device-width ». Elles entraient en base et seraient
+#: arrivées à l'écran. Mon corpus fictif, écrit en prose propre, n'en montrait
+#: rien.
+_ENTETE_HTML = re.compile(r"^-{3,}.*?-{3,}", re.S)
+_IMAGE_MD = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_LIEN_MD = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_ECHAPPEMENT = re.compile(r"\\+([*|()\-_#.])")
+_EMPHASE = re.compile(r"\*{2,}|_{2,}")
+_SOULIGNEMENT = re.compile(r"^\s*[=-]{3,}\s*$", re.M)
+#: Balises de suivi du diffuseur : « jidf04af8fjm jit1147jm jiy26jm ».
+#: Plusieurs préfixes, pas un seul — viser `jpi…jm` seulement en laissait
+#: treize passer pour des compétences.
+_SUIVI = re.compile(r"\bj\w{2,20}jm\b", re.I)
+_TITRE_MD = re.compile(r"^\s*#{1,6}\s*", re.M)
+
+#: « (H/F) », « H/F/D », « (f/h/d) » : une mention de genre, pas une liste.
+#: Elle contient des barres obliques, et c'est exactement le séparateur sur
+#: lequel on découpe les énumérations — d'où « Contrôleur Qualité (H » et
+#: « F) – Horlogerie » pris pour deux compétences.
+_MENTION_GENRE = re.compile(
+    r"\(?\s*\b[hfdmw](?:\s*[/·]\s*[hfdmw])+\b\s*\)?", re.IGNORECASE
+)
+
+#: Une date en clair n'est jamais une compétence.
+_DATE_EN_CLAIR = re.compile(
+    r"^\d{1,2}\s+\w{3,10}\.?\s+(19|20)\d{2}$|^(19|20)\d{2}$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$"
+)
+
+
+def nettoyer_description(texte: str) -> str:
+    """Retire les résidus de mise en forme d'une annonce réelle.
+
+    Les diffuseurs publient du Markdown converti depuis du HTML, et la
+    conversion laisse des traces. Ce nettoyage ne change pas le SENS du
+    texte : il enlève ce qui n'en a jamais eu.
+    """
+    texte = _ENTETE_HTML.sub(" ", texte, count=1)
+    texte = _SUIVI.sub(" ", texte)
+    texte = _IMAGE_MD.sub(" ", texte)
+    texte = _LIEN_MD.sub(r"\1", texte)
+    texte = _ECHAPPEMENT.sub(r"\1", texte)
+    texte = _SOULIGNEMENT.sub(" ", texte)
+    texte = _EMPHASE.sub("", texte)
+    texte = _TITRE_MD.sub("", texte)
+    texte = _MENTION_GENRE.sub(" ", texte)
+    # Une annonce tient parfois sur UNE ligne, puces comprises. Sans cette
+    # remise à la ligne, aucune puce n'est vue et la section entière passe
+    # pour une seule phrase.
+    texte = re.sub(r"\s+[*\u2022]\s+", "\n\u2022 ", texte)
+    return re.sub(r"[ \t]{2,}", " ", texte)
+
+
 def parse_job(description: str) -> dict[str, Any]:
     """Extraction par règles d'une description d'offre.
 
     Ne rend que des sous-chaînes de la description. Aucun attribut d'étage 1
     (séniorité, contrat, télétravail, salaire) n'est proposé.
     """
-    lignes = _lignes(description)
+    lignes = _lignes(nettoyer_description(description))
     avertissements: list[str] = []
     requises: list[dict[str, Any]] = []
     appreciees: list[dict[str, Any]] = []
@@ -170,6 +235,8 @@ def parse_job(description: str) -> dict[str, Any]:
         for libelle in libelles:
             cle = libelle.casefold()
             if cle in vus or mentionne_une_langue(libelle):
+                continue
+            if _DATE_EN_CLAIR.match(libelle.strip()):
                 continue
             if _normaliser(libelle).casefold() not in _normaliser(citation).casefold():
                 continue

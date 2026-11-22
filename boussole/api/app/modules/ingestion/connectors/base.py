@@ -148,10 +148,54 @@ def get_with_retry(
     (« min(2^n × 30 s, 30 min) », 07 §4.5) est porté par les retries Celery
     au niveau du cycle. ``Retry-After`` est respecté s'il est fourni.
     """
+    return request_with_retry(
+        client, "GET", url, params=params, headers=headers,
+        retries=retries, backoff_seconds=backoff_seconds,
+    )
+
+
+def post_with_retry(
+    client: httpx.Client,
+    url: str,
+    *,
+    json_body: Any = None,
+    params: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    retries: int = 3,
+    backoff_seconds: float = 1.0,
+) -> httpx.Response:
+    """POST avec la MÊME politique de retry que :func:`get_with_retry`.
+
+    Toutes les sources ne cherchent pas en GET : la bourse officielle suisse
+    prend ses critères de recherche dans un corps JSON. Sans cette fonction,
+    son connecteur aurait réécrit le retry pour son compte — et c'est ainsi
+    qu'un connecteur finit par ignorer ``Retry-After`` pendant que les autres
+    le respectent.
+    """
+    return request_with_retry(
+        client, "POST", url, params=params, headers=headers, json_body=json_body,
+        retries=retries, backoff_seconds=backoff_seconds,
+    )
+
+
+def request_with_retry(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    *,
+    params: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+    json_body: Any = None,
+    retries: int = 3,
+    backoff_seconds: float = 1.0,
+) -> httpx.Response:
+    """Requête avec retry sur erreurs transitoires (429/5xx/réseau)."""
     last_error: Exception | None = None
     for attempt in range(retries):
         try:
-            response = client.get(url, params=params, headers=headers)
+            response = client.request(
+                method, url, params=params, headers=headers, json=json_body
+            )
             if response.status_code == 429 or response.status_code >= 500:
                 retry_after = response.headers.get("Retry-After")
                 delay = parse_retry_after(retry_after) if retry_after else None

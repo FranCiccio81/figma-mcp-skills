@@ -47,6 +47,7 @@ from app.modules.ingestion.connectors.demo_corpus import SLUG as DEMO_SLUG
 from app.modules.ingestion.connectors.demo_corpus import build_demo_connector
 from app.modules.ingestion.connectors.france_travail import FranceTravailConnector
 from app.modules.ingestion.connectors.greenhouse import GreenhouseConnector
+from app.modules.ingestion.connectors.job_room import JobRoomConnector
 from app.modules.ingestion.connectors.lever import LeverConnector
 from app.modules.ingestion.models import ConnectorState
 from app.modules.ingestion.service import (
@@ -95,6 +96,7 @@ def _feature_enabled(slug: str) -> bool:
     return {
         "france-travail": settings.feature_source_france_travail,
         "greenhouse": settings.feature_source_greenhouse,
+        "job-room": settings.feature_source_job_room,
         "lever": settings.feature_source_lever,
         DEMO_SLUG: settings.feature_source_demo,
     }.get(slug, False)
@@ -137,6 +139,31 @@ def _build_connector(slug: str) -> Connector:
         return FranceTravailConnector(
             client_id=ingestion_settings.france_travail_client_id,
             client_secret=ingestion_settings.france_travail_client_secret,
+        )
+    if slug == "job-room":
+        # Deux conditions, et la seconde n'est pas de la bureaucratie : les
+        # droits d'usage du SECO exigent une autorisation écrite préalable
+        # pour reproduire des postes vacants. Sans référence enregistrée, on
+        # ne construit pas le connecteur — même drapeau levé.
+        if not ingestion_settings.job_room_autorisation.strip():
+            raise SourceMalConfiguree(
+                "FEATURE_SOURCE_JOB_ROOM=true mais aucune autorisation "
+                "enregistrée. Les droits d'usage du SECO exigent une "
+                "AUTORISATION ÉCRITE PRÉALABLE pour reproduire les postes "
+                "vacants (arbeit.swiss, Informations juridiques). Une fois "
+                "obtenue, poser sa référence dans "
+                "INGESTION_JOB_ROOM_AUTORISATION. Les hyperliens vers les "
+                "annonces, eux, sont explicitement permis sans autorisation."
+            )
+        if not ingestion_settings.job_room_canton_list:
+            raise SourceMalConfiguree(
+                "FEATURE_SOURCE_JOB_ROOM=true mais aucun canton déclaré. "
+                "Poser INGESTION_JOB_ROOM_CANTONS=\"VD,GE\" — il n'y a pas "
+                "de découverte automatique (07 §2)."
+            )
+        return JobRoomConnector(
+            cantons=ingestion_settings.job_room_canton_list,
+            langue=ingestion_settings.job_room_langue,
         )
     if slug == "greenhouse":
         if not ingestion_settings.greenhouse_board_list:

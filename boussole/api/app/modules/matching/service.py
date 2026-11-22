@@ -201,6 +201,45 @@ def _earliest_posted_at(posting: JobPosting) -> datetime | None:
     return min(dates) if dates else None
 
 
+#: Écart imposé entre une offre JUGÉE et une offre MAL RENSEIGNÉE. Supérieur
+#: à l'amplitude des scores (0–100), il garantit qu'aucune offre `low_data` ne
+#: devance une offre jugée sur de la matière, quels que soient leurs scores.
+PENALITE_PEU_DE_MATIERE = 1000.0
+
+
+def _rang_de_tri(data: MatchData) -> float:
+    """Rang de classement d'une offre — ce n'est PAS son score.
+
+    **Le défaut que cela corrige, trouvé sur des offres réelles.** Le score
+    est renormalisé sur les seules dimensions CONNUES. Une source qui publie
+    peu — la bourse officielle suisse ne publie ni compétences, ni
+    expérience, ni télétravail, ni séniorité — laisse trois dimensions
+    renseignées sur douze. Bien tomber sur ces trois-là suffit alors à
+    produire un score très élevé.
+
+    Mesuré sur 4 364 offres réelles de Vaud et Genève, profil de cheffe de
+    projet bancassurance ::
+
+        1.  90/100  confiance 21   Installateur·trice électricien·ne
+        2.  87/100  confiance 21   Assistant·e social·e
+        3.  86/100  confiance 14   Responsable de rayon Produits carnés
+
+    L'offre en tête n'avait que 21 % du poids connu : lieu (Lausanne ✓),
+    contrat (CDI ✓), années d'expérience (✓). Le produit DISAIT la vérité —
+    ``low_data`` à vrai, confiance à 21 — mais la liste était triée sur le
+    score seul, si bien que les offres les moins jugeables remontaient en
+    tête. Un classement qui met un poste d'électricien devant tout le reste
+    pour une candidate de la banque ne se rattrape pas par une mention en
+    petits caractères.
+
+    Le rang place donc les offres ``low_data`` DERRIÈRE toutes les autres, en
+    conservant l'ordre des scores à l'intérieur de chaque groupe. Le score
+    affiché, lui, ne change pas : il reste la réponse à « dans quelle mesure
+    cette offre correspond, au vu de ce qu'on en sait ».
+    """
+    return data.score - (PENALITE_PEU_DE_MATIERE if data.low_data else 0.0)
+
+
 class MatchingService:
     def __init__(
         self,
@@ -519,8 +558,8 @@ class MatchingService:
         if not include_blocked:
             entries = [entry for entry in entries if not entry[1].blocking_criteria]
 
-        # Tri score décroissant, départage par id — keyset (score, job_id).
-        entries.sort(key=lambda entry: (entry[1].score, entry[0].id.int), reverse=True)
+        # Tri sur le rang, pas sur le score nu — voir :func:`_rang_de_tri`.
+        entries.sort(key=lambda entry: (_rang_de_tri(entry[1]), entry[0].id.int), reverse=True)
         if decoded is not None:
             threshold = (decoded.value, decoded.last_id.int)
             entries = [
@@ -534,7 +573,7 @@ class MatchingService:
         next_cursor = None
         if has_more and page:
             last_job, last_data = page[-1]
-            next_cursor = encode_cursor("match", float(last_data.score), last_job.id)
+            next_cursor = encode_cursor("match", _rang_de_tri(last_data), last_job.id)
 
         saved = await self._repository.saved_states(user_id, [job.id for job, _ in page])
         items = [self._to_card(job, data, saved.get(job.id)) for job, data in page]

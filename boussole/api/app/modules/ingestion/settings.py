@@ -40,6 +40,27 @@ class IngestionSettings(BaseSettings):
     greenhouse_boards: str = ""
     lever_sites: str = ""
 
+    # --- Bourse officielle suisse (SECO) ---
+    #: Cantons interrogés, séparés par des virgules : « VD,GE ». Pas de
+    #: découverte automatique — c'est la maille que l'API expose et celle
+    #: qui correspond à la façon dont on cherche un emploi en Suisse.
+    job_room_cantons: str = ""
+
+    #: Langue préférée des annonces (une annonce suisse est souvent publiée
+    #: en plusieurs langues).
+    job_room_langue: str = "fr"
+
+    #: RÉFÉRENCE DE L'AUTORISATION ÉCRITE du SECO, par exemple le numéro de
+    #: dossier ou la date du courriel d'accord.
+    #:
+    #: Ce n'est pas une formalité administrative : les droits d'usage du SECO
+    #: exigent une autorisation écrite préalable pour reproduire les postes
+    #: vacants (voir la docstring de connectors/job_room.py, qui les cite).
+    #: Tant que ce champ est vide, le connecteur REFUSE de se construire.
+    #: Le drapeau FEATURE_SOURCE_JOB_ROOM dit « nous avons tranché » ; cette
+    #: référence dit « voici la preuve ». Les deux sont nécessaires.
+    job_room_autorisation: str = ""
+
     # Géocodage fallback 🟡 (07 §5.3, Q3).
     nominatim_base_url: str = "https://nominatim.openstreetmap.org"
 
@@ -50,6 +71,11 @@ class IngestionSettings(BaseSettings):
     @property
     def lever_site_list(self) -> list[tuple[str, str]]:
         return parse_boards(self.lever_sites)
+
+    @property
+    def job_room_canton_list(self) -> list[str]:
+        """Codes de canton normalisés en majuscules (« vd, ge » → VD, GE)."""
+        return [c.strip().upper() for c in self.job_room_cantons.split(",") if c.strip()]
 
 
 @lru_cache

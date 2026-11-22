@@ -260,7 +260,11 @@ _NIVEAUX: tuple[tuple[str, str], ...] = (
 )
 
 #: Séparateurs d'une liste de compétences sur une ligne.
-_LISTE = re.compile(r"[,;/·•|]| - |•")
+#: Séparateurs d'une liste sur une ligne. Le point médian n'y figure QUE
+#: entouré d'espaces : collé, c'est de l'écriture inclusive française
+#: (« Contrôleur·euse », « Chargé·e »), et le couper donnait deux
+#: « compétences » nommées « e Contrôleur » et « euse Qualité chargé ».
+_LISTE = re.compile(r"[,;/\u2022|]|\s\u00b7\s| - |\u2022")
 
 #: Ce qui distingue un LIBELLÉ de compétence d'une PHRASE. La longueur seule
 #: ne suffit pas : « Je maîtrise la conception d'architectures distribuées et
@@ -275,12 +279,19 @@ MOTS_MAX = 5
 _PRONOM = re.compile(r"^(?:j'|je|nous|vous|tu|il|elle|on|we|you|i)\b", re.IGNORECASE)
 
 
+#: Un libellé doit porter de la LETTRE. « \\ \\ », « — », « 100% » sont des
+#: résidus de mise en forme, pas des compétences : vus sur de vraies annonces.
+_DEUX_LETTRES = re.compile(r"[^\W\d_].*[^\W\d_]", re.UNICODE)
+
+
 def est_libelle(texte: str) -> bool:
     """``True`` si ``texte`` peut être un libellé de compétence."""
     return (
         2 <= len(texte) <= LIBELLE_MAX
         and len(texte.split()) <= MOTS_MAX
         and _PRONOM.match(texte) is None
+        and _DEUX_LETTRES.search(texte) is not None
+        and "\\" not in texte
     )
 
 
