@@ -56,24 +56,58 @@ CONF_EXPLICITE = 0.9
 CONF_PARTIELLE = 0.7
 CONF_AMBIGUE = 0.45
 
+#: Mois en français, anglais, italien, espagnol, allemand et portugais.
+#: Le produit vise le marché européen ; un CV italien dont les mois ne sont
+#: pas reconnus perd ses dates, donc son ancienneté, donc une dimension
+#: entière du score. Les clés sont comparées SANS accents et en minuscules.
 _MOIS = {
+    # janvier
     "janvier": 1, "janv": 1, "jan": 1, "january": 1,
+    "gennaio": 1, "gen": 1, "enero": 1, "ene": 1, "januar": 1, "janeiro": 1,
+    # février
     "fevrier": 2, "fev": 2, "feb": 2, "february": 2,
+    "febbraio": 2, "febrero": 2, "februar": 2, "fevereiro": 2,
+    # mars
     "mars": 3, "mar": 3, "march": 3,
+    "marzo": 3, "marz": 3, "marco": 3,
+    # avril
     "avril": 4, "avr": 4, "apr": 4, "april": 4,
-    "mai": 5, "may": 5,
-    "juin": 6, "jun": 6, "june": 6,
+    "aprile": 4, "abril": 4, "abr": 4,
+    # mai
+    "mai": 5, "may": 5, "maggio": 5, "mag": 5, "mayo": 5, "maio": 5,
+    # juin
+    "juin": 6, "jun": 6, "june": 6, "giugno": 6, "giu": 6, "junio": 6, "junho": 6,
+    # juillet
     "juillet": 7, "juil": 7, "jul": 7, "july": 7,
+    "luglio": 7, "lug": 7, "julio": 7, "julho": 7,
+    # août
     "aout": 8, "aou": 8, "aug": 8, "august": 8,
+    "agosto": 8, "ago": 8,
+    # septembre
     "septembre": 9, "sept": 9, "sep": 9, "september": 9,
+    "settembre": 9, "set": 9, "septiembre": 9, "setiembre": 9, "setembro": 9,
+    # octobre
     "octobre": 10, "oct": 10, "october": 10,
-    "novembre": 11, "nov": 11, "november": 11,
+    "ottobre": 10, "ott": 10, "octubre": 10, "oktober": 10, "outubro": 10,
+    # novembre
+    "novembre": 11, "nov": 11, "november": 11, "noviembre": 11, "novembro": 11,
+    # décembre
     "decembre": 12, "dec": 12, "december": 12,
+    "dicembre": 12, "dic": 12, "diciembre": 12, "dezember": 12,
+    "dez": 12, "dezembro": 12,
 }
 
 #: « en cours » : fin de mission non datée. Jamais une date devinée.
+#: « Poste en cours », dans les langues visées. L'alternance est ordonnée du
+#: plus long au plus court : « present » ne doit pas empêcher « presente » de
+#: se reconnaître (la frontière \b tomberait au mauvais endroit).
 _EN_COURS = re.compile(
-    r"\b(aujourd'?hui|auj|present|présent|actuel(?:lement)?|en cours"
+    r"\b(aujourd'?hui|auj"
+    r"|presente|present|présent|attualmente|attuale|in corso|ad oggi"
+    r"|actualidad|actualmente|actual"
+    r"|heute|laufend|aktuell"
+    r"|atualmente|atual"
+    r"|actuel(?:lement)?|en cours"
     r"|now|current|ongoing|to date)\b",
     re.IGNORECASE,
 )
@@ -92,51 +126,137 @@ _SEPARATEURS_FORTS = re.compile(
 _SEPARATEUR_FAIBLE = re.compile(r",\s+")
 
 #: Titres de section, par nature. Comparés après normalisation sans accents.
+#:
+#: Six langues européennes — le produit vise l'Europe, et un CV dont les
+#: titres ne sont pas reconnus ne rend RIEN. Vérifié sur un vrai CV italien :
+#: avec les seuls titres français et anglais, l'extraction rendait zéro
+#: élément sur un document parfaitement structuré.
 _SECTIONS: dict[str, tuple[str, ...]] = {
     "experience": (
+        # fr / en
         "experience", "experiences", "experience professionnelle",
         "experiences professionnelles", "parcours", "parcours professionnel",
         "work experience", "professional experience", "employment",
         "employment history", "carriere",
+        # it
+        "esperienza", "esperienze", "esperienza professionale",
+        "esperienze professionali", "esperienza lavorativa",
+        "esperienze lavorative", "percorso professionale",
+        # es
+        "experiencia", "experiencia profesional", "experiencia laboral",
+        "trayectoria profesional",
+        # de
+        "berufserfahrung", "berufliche erfahrung", "beruflicher werdegang",
+        "werdegang", "praxiserfahrung",
+        # pt
+        "experiencia profissional",
     ),
     "education": (
         "formation", "formations", "diplome", "diplomes", "etudes",
         "education", "academic background", "qualifications", "scolarite",
+        # it
+        "formazione", "istruzione", "istruzione e formazione",
+        "titoli di studio", "percorso formativo",
+        # es
+        "formacion", "formacion academica", "educacion", "estudios",
+        # de
+        "ausbildung", "bildung", "studium", "akademischer werdegang",
+        # pt
+        "formacao", "formacao academica",
     ),
     "skill": (
         "competences", "competence", "competences techniques",
         "skills", "technical skills", "technologies", "stack",
         "outils", "savoir faire", "expertise",
+        # it
+        "competenze", "competenze chiave", "competenze tecniche",
+        "principali competenze", "competenze principali", "conoscenze",
+        "conoscenze informatiche", "punti di forza",
+        "punti di forza professionali", "capacita e competenze",
+        # es
+        "competencias", "habilidades", "conocimientos",
+        "competencias tecnicas", "aptitudes",
+        # de
+        "kenntnisse", "faehigkeiten", "fahigkeiten", "kompetenzen",
+        "it kenntnisse", "edv kenntnisse",
+        # pt
+        "competencias tecnicas",
     ),
-    "language": ("langues", "langue", "languages", "language"),
+    "language": (
+        "langues", "langue", "languages", "language",
+        "lingue", "lingua", "conoscenze linguistiche",
+        "idiomas", "lenguas", "sprachen", "sprachkenntnisse",
+    ),
 }
 
+#: Titres de section RECONNUS mais sans contenu structurable : profil,
+#: coordonnées, centres d'intérêt…
+#:
+#: Ils ne servent qu'à FERMER la section précédente, et c'est indispensable.
+#: Sans eux, les neuf lignes de « PUNTI DI FORZA PROFESSIONALI », qui suit
+#: « LINGUE » dans le CV de test, étaient lues comme des langues. Un titre
+#: inconnu ne doit pas être du contenu.
+_SECTIONS_IGNOREES: tuple[str, ...] = (
+    "profil", "profil professionnel", "resume", "a propos", "objectif",
+    "summary", "professional summary", "profile", "objective", "about",
+    "contact", "coordonnees", "interets", "centres d interet", "loisirs",
+    "interests", "hobbies", "references", "certifications", "formations complementaires",
+    "profilo", "profilo professionale", "informazioni personali",
+    "informazioni aggiuntive", "altre informazioni", "interessi",
+    "perfil", "perfil profesional", "datos personales", "informacion adicional",
+    "intereses", "otros datos",
+    "profil", "ueber mich", "uber mich", "persoenliche daten", "personliche daten",
+    "interessen", "weitere informationen",
+)
+
+#: Noms de langue → ISO 639-1, dans les langues où un CV européen peut les
+#: écrire. Comparés sans accents et en minuscules.
 _LANGUES = {
-    "francais": "fr", "french": "fr",
-    "anglais": "en", "english": "en",
-    "espagnol": "es", "spanish": "es", "espanol": "es",
-    "allemand": "de", "german": "de", "deutsch": "de",
-    "italien": "it", "italian": "it", "italiano": "it",
-    "portugais": "pt", "portuguese": "pt",
-    "neerlandais": "nl", "dutch": "nl",
-    "russe": "ru", "russian": "ru",
-    "chinois": "zh", "mandarin": "zh", "chinese": "zh",
-    "japonais": "ja", "japanese": "ja",
-    "arabe": "ar", "arabic": "ar",
-    "polonais": "pl", "polish": "pl",
-    "suedois": "sv", "swedish": "sv",
+    "francais": "fr", "french": "fr", "francese": "fr", "frances": "fr",
+    "franzosisch": "fr",
+    "anglais": "en", "english": "en", "inglese": "en", "ingles": "en",
+    "englisch": "en",
+    "espagnol": "es", "spanish": "es", "espanol": "es", "spagnolo": "es",
+    "spanisch": "es", "espanhol": "es",
+    "allemand": "de", "german": "de", "deutsch": "de", "tedesco": "de",
+    "aleman": "de", "alemao": "de",
+    "italien": "it", "italian": "it", "italiano": "it", "italienisch": "it",
+    "portugais": "pt", "portuguese": "pt", "portoghese": "pt",
+    "portugues": "pt", "portugiesisch": "pt",
+    "neerlandais": "nl", "dutch": "nl", "olandese": "nl", "neerlandes": "nl",
+    "niederlandisch": "nl",
+    "russe": "ru", "russian": "ru", "russo": "ru", "ruso": "ru", "russisch": "ru",
+    "chinois": "zh", "mandarin": "zh", "chinese": "zh", "cinese": "zh",
+    "chino": "zh", "chinesisch": "zh",
+    "japonais": "ja", "japanese": "ja", "giapponese": "ja", "japones": "ja",
+    "arabe": "ar", "arabic": "ar", "arabo": "ar", "arabisch": "ar",
+    "polonais": "pl", "polish": "pl", "polacco": "pl", "polaco": "pl",
+    "suedois": "sv", "swedish": "sv", "svedese": "sv", "sueco": "sv",
 }
 
 #: Mentions de niveau → CECRL. Seules les mentions EXPLICITES comptent : une
 #: langue citée sans niveau ne reçoit pas de niveau deviné.
 _NIVEAUX: tuple[tuple[str, str], ...] = (
+    # Un niveau CECRL écrit noir sur blanc prime sur toute mention en mots.
     ("c2", "C2"), ("c1", "C1"), ("b2", "B2"), ("b1", "B1"),
     ("a2", "A2"), ("a1", "A1"),
+    # Langue maternelle
     ("langue maternelle", "C2"), ("maternelle", "C2"), ("native", "C2"),
     ("bilingue", "C2"), ("bilingual", "C2"),
+    ("madrelingua", "C2"), ("lingua madre", "C2"), ("bilingue", "C2"),
+    ("lengua materna", "C2"), ("nativo", "C2"), ("nativa", "C2"),
+    ("muttersprache", "C2"), ("muttersprachlich", "C2"),
+    # Courant / avancé
     ("courant", "B2"), ("fluent", "B2"), ("avance", "B2"), ("advanced", "B2"),
+    ("fluente", "B2"), ("corrente", "B2"), ("avanzato", "B2"),
+    ("avanzado", "B2"), ("fliessend", "B2"), ("verhandlungssicher", "B2"),
+    # Intermédiaire
     ("intermediaire", "B1"), ("intermediate", "B1"),
+    ("intermedio", "B1"), ("intermedia", "B1"), ("gute kenntnisse", "B1"),
+    # Notions
     ("scolaire", "A2"), ("notions", "A1"), ("basic", "A1"), ("debutant", "A1"),
+    ("scolastico", "A2"), ("base", "A1"), ("principiante", "A1"),
+    ("basico", "A1"), ("grundkenntnisse", "A1"), ("anfanger", "A1"),
 )
 
 #: Séparateurs d'une liste de compétences sur une ligne.
@@ -209,13 +329,65 @@ class _Ligne:
     texte: str
 
 
+#: Fins de ligne qui marquent une vraie fin : rien ne doit y être recollé.
+_FIN_DE_LIGNE = (".", "?", "!", ":", ";", ",", "|", "-", "–", "—")
+
+
+def _est_un_titre_de_section(texte: str) -> bool:
+    """Titre reconnu, ignoré, ou simplement en capitales."""
+    if len(texte) > 45:
+        return False
+    cle = _cle(texte)
+    connus = {libelle for libelles in _SECTIONS.values() for libelle in libelles}
+    return cle in connus or cle in _SECTIONS_IGNOREES or _est_entete_inconnu(texte)
+
+
+def _recoller(brutes: list[str]) -> list[str]:
+    """Recolle les lignes qu'un PDF a coupées au milieu d'une phrase.
+
+    Les extracteurs de PDF rendent la MISE EN PAGE, pas la structure : une
+    ligne trop longue pour la colonne est coupée là où elle dépasse. Le CV
+    italien de test coupait ainsi ::
+
+        … | Project & Collaboration: Jira, Confluence | Strumenti
+        aziendali: sistemi di ticketing, CRM …
+
+    « Strumenti » devenait une compétence à lui seul, et « sistemi di
+    ticketing » perdait son étiquette. Mon propre CV de test, écrit à la
+    main, n'avait aucune ligne coupée : c'est exactement le confort de
+    fixture qui cache le terrain.
+
+    Deux lignes sont recollées quand la seconde commence par une MINUSCULE
+    et que la première ne se termine par rien de conclusif. Les gardes qui
+    suivent valent autant que la règle :
+
+    - une ligne de dates n'absorbe jamais la suivante, sinon la première
+      ligne de description d'un poste deviendrait son employeur ;
+    - un titre de section n'absorbe jamais la suivante, sinon « COMPÉTENCES »
+      avalerait sa première compétence ;
+    - une puce n'est jamais recollée à la précédente : c'est un nouvel
+      élément, pas une suite.
+    """
+    recollees: list[str] = []
+    for texte in brutes:
+        if (
+            recollees
+            and texte[:1].islower()
+            and not _est_puce(texte)
+            and not recollees[-1].endswith(_FIN_DE_LIGNE)
+            and not _est_un_titre_de_section(recollees[-1])
+            and _periode(recollees[-1]) is None
+        ):
+            recollees[-1] = f"{recollees[-1]} {texte}"
+            continue
+        recollees.append(texte)
+    return recollees
+
+
 def _lignes(document: str) -> list[_Ligne]:
-    """Lignes non vides, dans l'ordre, avec leur rang d'origine."""
-    return [
-        _Ligne(rang, ligne.strip())
-        for rang, ligne in enumerate(document.splitlines())
-        if ligne.strip()
-    ]
+    """Lignes non vides, recollées quand un PDF les a coupées, dans l'ordre."""
+    brutes = [ligne.strip() for ligne in document.splitlines() if ligne.strip()]
+    return [_Ligne(rang, texte) for rang, texte in enumerate(_recoller(brutes))]
 
 
 def _citation(lignes: list[_Ligne], debut: int, fin: int) -> str:
@@ -240,12 +412,35 @@ def _citation(lignes: list[_Ligne], debut: int, fin: int) -> str:
             return extrait[:CITATION_MAX]
 
 
+#: Un titre de section INCONNU : ligne courte, tout en capitales, sans
+#: séparateur de liste. C'est le dernier filet — sans lui, les neuf lignes
+#: d'une rubrique qu'on ne connaît pas viennent grossir la section
+#: précédente. « PYTHON, SQL, GO » n'en est pas un : il porte des virgules.
+_ENTETE_INCONNU = re.compile(r"^[^,;:|/]{3,45}$")
+
+
+def _est_entete_inconnu(texte: str) -> bool:
+    lettres = [c for c in texte if c.isalpha()]
+    return (
+        bool(_ENTETE_INCONNU.match(texte))
+        and len(texte.split()) <= 6
+        and len(lettres) >= 3
+        and all(c.isupper() for c in lettres)
+    )
+
+
 def _sections(lignes: list[_Ligne]) -> dict[str, list[int]]:
     """Rang des lignes de chaque section (hors ligne de titre).
 
     Un titre de section est une ligne COURTE dont la forme comparable figure
     dans :data:`_SECTIONS`. La contrainte de longueur évite de prendre une
     phrase contenant « compétences » pour un titre.
+
+    **Un titre non exploité FERME quand même la section en cours.** C'est ce
+    que fait :data:`_SECTIONS_IGNOREES`, et ce n'est pas un détail : dans le
+    CV italien qui a servi de test, « PUNTI DI FORZA PROFESSIONALI » suit
+    « LINGUE ». Sans fermeture, ses neuf lignes étaient lues comme des
+    langues. Un titre qu'on ne sait pas classer n'est pas du contenu.
     """
     titres: dict[str, str] = {
         libelle: nature for nature, libelles in _SECTIONS.items() for libelle in libelles
@@ -254,10 +449,14 @@ def _sections(lignes: list[_Ligne]) -> dict[str, list[int]]:
     courante: str | None = None
     for position, ligne in enumerate(lignes):
         if len(ligne.texte) <= 45:
-            nature = titres.get(_cle(ligne.texte))
+            cle = _cle(ligne.texte)
+            nature = titres.get(cle)
             if nature is not None:
                 courante = nature
                 decoupe.setdefault(nature, [])
+                continue
+            if cle in _SECTIONS_IGNOREES or _est_entete_inconnu(ligne.texte):
+                courante = None
                 continue
         if courante is not None:
             decoupe[courante].append(position)
@@ -384,8 +583,17 @@ def _bornes_annees(debut: str, fin: str | None) -> tuple[int | None, int | None]
     )
 
 
+#: Glyphes de puce rencontrés dans de VRAIS PDF. Les derniers ne sont pas
+#: des puces typographiques : ce sont les octets que laisse la conversion
+#: d'une puce Wingdings ou Symbol en texte. Le CV réel qui a servi de test
+#: utilisait \x7f — avec la table d'origine, ses neuf puces passaient pour
+#: des lignes ordinaires et la description de chaque poste disparaissait.
+_PUCES = "-\u2013\u2014*\u2022\u00b7\u25aa\u2023\u25cf\u25e6\uf0b7\uf0a7\x7f"
+_DEBUT_PUCE = re.compile(rf"^[{re.escape(_PUCES)}]\s*")
+
+
 def _est_puce(texte: str) -> bool:
-    return bool(re.match(r"^[-–—*•·▪]\s|^•", texte))
+    return bool(_DEBUT_PUCE.match(texte))
 
 
 def _description(lignes: list[_Ligne], apres: int, fin_section: int) -> str | None:
@@ -399,10 +607,102 @@ def _description(lignes: list[_Ligne], apres: int, fin_section: int) -> str | No
     for position in range(apres + 1, fin_section):
         if not _est_puce(lignes[position].texte):
             break
-        puces.append(re.sub(r"^[-–—*•·▪•]\s*", "", lignes[position].texte))
+        puces.append(_DEBUT_PUCE.sub("", lignes[position].texte))
     if not puces:
         return None
     return "\n".join(f"- {puce}" for puce in puces)[:3000]
+
+
+def _est_entete_de_bloc(texte: str) -> bool:
+    """La ligne peut-elle être un intitulé ou un employeur — pas une phrase ?
+
+    Une description est de la prose : longue, verbeuse, ponctuée d'un point
+    final. Un intitulé ne l'est pas. Sans ce filtre, la dernière puce d'un
+    poste devenait l'intitulé du poste suivant.
+    """
+    return (
+        3 <= len(texte) <= 90
+        and len(texte.split()) <= 10
+        and not texte.endswith(".")
+        and _PRONOM.match(texte) is None
+    )
+
+
+def _premier_segment(texte: str) -> str:
+    """Ce qui précède le premier séparateur fort — « ACME — Lyon » → « ACME ».
+
+    Sur la ligne de dates, ce qui suit l'employeur est presque toujours le
+    LIEU. Le garder donnerait « Milano, Italia » pour nom d'entreprise.
+    """
+    coupe = _SEPARATEURS_FORTS.split(texte, maxsplit=1)
+    return coupe[0].strip(" -–—·|,") if coupe else texte
+
+
+def _couple_du_bloc(
+    lignes: list[_Ligne],
+    position: int,
+    reste: str,
+    premiere: int,
+    derniere: int,
+    consommees: set[int],
+) -> tuple[str, str, list[int], bool] | None:
+    """``(intitulé, employeur, rangs utilisés, séparateur net)`` ou ``None``.
+
+    Quatre mises en page, dans cet ordre de priorité — et l'ordre EST le
+    correctif. Un vrai CV italien a révélé que la plus courante en Europe
+    n'était pas traitée :
+
+    1. **intitulé au-dessus, employeur avec les dates** ::
+
+           Project Manager – Assicurazioni bancarie
+           Banco BPM — Milano, Italia | Maggio 2018 – Presente
+
+       Avant, la ligne datée était découpée seule : on obtenait
+       « Banco BPM » pour intitulé et « Milano, Italia » pour employeur.
+       Un lieu promu entreprise, et le vrai intitulé perdu.
+
+    2. tout sur la ligne datée : ``2017 - 2019 · Développeur · Initech`` ;
+    3. tout sur la ligne voisine : ``Développeur — ACME`` puis les dates ;
+    4. deux lignes nues, sans séparateur — lecture usuelle, donc confiance
+       basse.
+    """
+
+    def _voisine(rang: int) -> str | None:
+        if not (premiere <= rang < derniere) or rang in consommees:
+            return None
+        texte = lignes[rang].texte
+        if _est_puce(texte) or _periode(texte) is not None:
+            return None
+        return texte if _est_entete_de_bloc(texte) else None
+
+    precedente = _voisine(position - 1)
+    suivante = _voisine(position + 1)
+
+    if reste and precedente:
+        return precedente, _premier_segment(reste), sorted({position - 1, position}), True
+
+    if reste:
+        coupe = _couper(reste)
+        if coupe is not None:
+            return coupe[0], coupe[1], [position], coupe[2]
+
+    for texte, rang in ((precedente, position - 1), (suivante, position + 1)):
+        if texte is None:
+            continue
+        coupe = _couper(texte)
+        if coupe is not None:
+            return coupe[0], coupe[1], sorted({position, rang}), coupe[2]
+
+    if precedente and suivante and precedente.casefold() != suivante.casefold():
+        return (
+            precedente,
+            suivante,
+            sorted({position - 1, position, position + 1}),
+            False,
+        )
+    if reste and suivante:
+        return reste, _premier_segment(suivante), sorted({position, position + 1}), False
+    return None
 
 
 def _experiences(
@@ -440,36 +740,12 @@ def _experiences(
         debut, fin, brut = periode
         reste = _sans_periode(lignes[position].texte, brut)
 
-        candidats: list[tuple[str, int]] = []
-        if len(reste) >= 3:
-            candidats.append((reste, position))
-        if position - 1 >= premiere and position - 1 not in consommees:
-            precedente = lignes[position - 1].texte
-            if not _est_puce(precedente) and _periode(precedente) is None:
-                candidats.append((precedente, position - 1))
-        if position + 1 < derniere:
-            suivante = lignes[position + 1].texte
-            if not _est_puce(suivante) and _periode(suivante) is None:
-                candidats.append((suivante, position + 1))
-
-        couple: tuple[str, str] | None = None
-        separateur_net = False
-        rangs = [position]
-        for texte, rang in candidats:
-            coupe = _couper(texte)
-            if coupe is not None:
-                couple = (coupe[0], coupe[1])
-                separateur_net = coupe[2]
-                rangs = sorted({position, rang})
-                break
-        if couple is None and len(candidats) >= 2:
-            # Deux fragments distincts, aucun séparateur : le premier est
-            # l'intitulé, le second l'employeur. Lecture usuelle, mais une
-            # LECTURE — d'où une confiance sous le seuil de l'interface.
-            (gauche, rang_g), (droite, rang_d) = candidats[0], candidats[1]
-            if gauche.casefold() != droite.casefold():
-                couple = (gauche.strip(" -–—·|,"), droite.strip(" -–—·|,"))
-                rangs = sorted({position, rang_g, rang_d})
+        bloc = _couple_du_bloc(
+            lignes, position, reste if len(reste) >= 3 else "", premiere, derniere, consommees
+        )
+        couple = (bloc[0], bloc[1]) if bloc else None
+        rangs = bloc[2] if bloc else [position]
+        separateur_net = bloc[3] if bloc else False
 
         if couple is None:
             avertissements.append(
@@ -536,33 +812,12 @@ def _formations(
             reste = _sans_periode(lignes[position].texte, seule.group(0))
             annees = (None, int(seule.group(0)))
 
-        candidats: list[tuple[str, int]] = []
-        if len(reste) >= 3:
-            candidats.append((reste, position))
-        if position + 1 < derniere and _periode(lignes[position + 1].texte) is None:
-            candidats.append((lignes[position + 1].texte, position + 1))
-        if (
-            position - 1 >= premiere
-            and position - 1 not in consommees
-            and _periode(lignes[position - 1].texte) is None
-        ):
-            candidats.append((lignes[position - 1].texte, position - 1))
-
-        couple: tuple[str, str] | None = None
-        separateur_net = False
-        rangs = [position]
-        for texte, rang in candidats:
-            coupe = _couper(texte)
-            if coupe is not None:
-                couple = (coupe[0], coupe[1])
-                separateur_net = coupe[2]
-                rangs = sorted({position, rang})
-                break
-        if couple is None and len(candidats) >= 2:
-            (gauche, rang_g), (droite, rang_d) = candidats[0], candidats[1]
-            if gauche.casefold() != droite.casefold():
-                couple = (gauche.strip(" -–—·|,"), droite.strip(" -–—·|,"))
-                rangs = sorted({position, rang_g, rang_d})
+        bloc = _couple_du_bloc(
+            lignes, position, reste if len(reste) >= 3 else "", premiere, derniere, consommees
+        )
+        couple = (bloc[0], bloc[1]) if bloc else None
+        rangs = bloc[2] if bloc else [position]
+        separateur_net = bloc[3] if bloc else False
 
         if couple is None:
             avertissements.append(
@@ -586,35 +841,61 @@ def _formations(
     return sortie
 
 
-def _competences(lignes: list[_Ligne], positions: list[int]) -> list[dict[str, Any]]:
+def _competences(
+    lignes: list[_Ligne], positions: list[int], avertissements: list[str]
+) -> list[dict[str, Any]]:
     """Compétences — libellés TELS QU'ÉCRITS, jamais normalisés ni enrichis.
 
     La citation est la LIGNE ENTIÈRE, pas le libellé : « Python » fait six
     caractères, et l'ancrage en exige vingt-cinq — à raison, car une
     sous-chaîne courte se retrouve par hasard dans presque tout document.
     La ligne entière contient bien le libellé, elle ancre donc.
+
+    Trois formes de ligne, apprises d'un vrai CV :
+
+    - une ÉNUMÉRATION — ``Langages : Python, Go, SQL`` — donne un libellé par
+      élément, et chaque élément peut porter sa propre étiquette
+      (``Project & Collaboration: Jira`` → ``Jira``) ;
+    - une ligne ``Libellé : phrase explicative.`` donne LE LIBELLÉ, pas la
+      phrase. « Bancassurance : expérience en produits d'assurance, campagnes
+      et distribution digitale. » est une compétence nommée « Bancassurance »,
+      pas quatre bouts de phrase ;
+    - une ligne de prose sans étiquette ne donne RIEN, et le dit : un
+      avertissement nomme la ligne écartée plutôt que de la perdre en
+      silence.
     """
     sortie: list[dict[str, Any]] = []
     vus: set[str] = set()
+    ecartees: list[str] = []
     for position in positions:
         ligne = lignes[position].texte
-        corps = re.sub(r"^[-–—*•·▪•]\s*", "", ligne)
-        corps = _ETIQUETTE.sub("", corps, count=1)
+        corps = _DEBUT_PUCE.sub("", ligne)
         citation = _citation(lignes, position, position + 1)
-        morceaux = [
-            morceau.strip(" .·•-–—")
-            for morceau in _LISTE.split(corps)
-            if morceau.strip(" .·•-–—")
-        ]
+
+        etiquette = _ETIQUETTE.match(corps)
+        reste = _ETIQUETTE.sub("", corps, count=1) if etiquette else corps
+        # Une explication en prose derrière l'étiquette : c'est l'étiquette
+        # qui est la compétence. Le point final est le signal le plus net.
+        if etiquette and reste.endswith("."):
+            morceaux = [etiquette.group(0).rstrip(" :\t")]
+        else:
+            morceaux = [
+                _ETIQUETTE.sub("", morceau, count=1).strip(" .·•-–—")
+                for morceau in _LISTE.split(reste)
+            ]
+
+        retenus = 0
         for morceau in morceaux:
-            if not est_libelle(morceau) or mentionne_une_langue(morceau):
+            if not morceau or not est_libelle(morceau) or mentionne_une_langue(morceau):
                 continue
             cle = morceau.casefold()
             if cle in vus:
+                retenus += 1
                 continue
             if _normaliser(morceau).casefold() not in _normaliser(citation).casefold():
                 continue  # le libellé doit tenir dans sa propre citation
             vus.add(cle)
+            retenus += 1
             sortie.append(
                 {
                     "label": morceau,
@@ -622,6 +903,18 @@ def _competences(lignes: list[_Ligne], positions: list[int]) -> list[dict[str, A
                     "evidence": {"quote": citation},
                 }
             )
+        if retenus == 0 and len(corps) > 2:
+            ecartees.append(corps)
+
+    if ecartees:
+        apercu = " ; ".join(f"« {e[:60]} »" for e in ecartees[:3])
+        reste_compte = len(ecartees) - 3
+        avertissements.append(
+            f"{len(ecartees)} ligne(s) de la section Compétences n'ont pas pu "
+            f"être lues comme des libellés : {apercu}"
+            + (f" (et {reste_compte} autre(s))" if reste_compte > 0 else "")
+            + ". À saisir à la main si elles comptent."
+        )
     return sortie
 
 
@@ -701,7 +994,7 @@ def parse_cv(document: str) -> dict[str, Any]:
         "summary": None,
         "experiences": _experiences(lignes, decoupe.get("experience", []), avertissements),
         "educations": _formations(lignes, decoupe.get("education", []), avertissements),
-        "skills": _competences(lignes, decoupe.get("skill", [])),
+        "skills": _competences(lignes, decoupe.get("skill", []), avertissements),
         "languages": _langues(lignes, decoupe.get("language", []), avertissements),
         "warnings": avertissements,
     }
