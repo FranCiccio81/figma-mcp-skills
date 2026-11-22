@@ -51,6 +51,7 @@ logger = logging.getLogger(__name__)
 
 #: Noms de providers reconnus par la configuration.
 FAKE = "fake"
+RULES = "rules"
 ANTHROPIC = "anthropic"
 
 
@@ -188,6 +189,13 @@ def _build_fake(settings: Settings) -> LLMProvider:
     return FakeProvider()
 
 
+def _build_rules(settings: Settings) -> LLMProvider:
+    # Local comme les autres, par symétrie : rien à charger si non demandé.
+    from app.ai.providers.rules import RulesProvider
+
+    return RulesProvider()
+
+
 def _build_anthropic(settings: Settings) -> LLMProvider:
     # Import local : le SDK n'est chargé que si le provider est demandé.
     from app.ai.providers.anthropic import AnthropicProvider
@@ -197,6 +205,7 @@ def _build_anthropic(settings: Settings) -> LLMProvider:
 
 PROVIDER_BUILDERS: dict[str, ProviderBuilder] = {
     FAKE: _build_fake,
+    RULES: _build_rules,
     ANTHROPIC: _build_anthropic,
 }
 
@@ -255,6 +264,9 @@ def get_llm_provider(task: str, settings: Settings | None = None) -> LLMProvider
     fallback = conf.ai_fallback_provider
     if fallback and fallback not in names:
         if fallback == FAKE and primary != FAKE:
+            # Note : ``AI_FALLBACK_PROVIDER=rules`` est, lui, un repli
+            # légitime — il extrait réellement, en moins fin, et ses
+            # avertissements le disent. Seul le factice est refusé ici.
             # ``AI_FALLBACK_PROVIDER=fake`` derrière un provider réel : ce
             # n'est pas une dégradation, c'est une PANNE MASQUÉE. Le circuit
             # du primaire s'ouvre et l'utilisateur reçoit des sorties vides

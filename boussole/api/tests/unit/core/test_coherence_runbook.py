@@ -406,6 +406,16 @@ class TestLeFichierDenvironnementNeLivreAucunSecret:
             assert f"{variable}=\n" in contenu, f"{variable} n'est pas vide"
         assert "⛔" in contenu
 
-    def test_le_provider_ia_reste_factice_par_defaut(self) -> None:
+    def test_le_provider_ia_par_defaut_nappelle_aucun_service_externe(self) -> None:
+        """``rules`` : extraction par règles, sans clé ni réseau. PAS ``fake``,
+        dont la sortie d'extraction est vide — un déploiement configuré ainsi
+        accepte les CV et n'en tire rien, sans message d'erreur."""
         contenu = ENV_PROD.read_text(encoding="utf-8")
-        assert "AI_PROVIDER=fake" in contenu
+        assert "AI_PROVIDER=rules" in contenu
+        assert "AI_PROVIDER=fake" not in contenu
+
+    def test_le_fichier_dexemple_met_en_garde_contre_le_factice(self) -> None:
+        """Le piège doit être nommé là où quelqu'un pourrait y tomber : dans
+        le fichier qu'il copie."""
+        contenu = ENV_PROD.read_text(encoding="utf-8")
+        assert "NE PAS mettre `fake`" in contenu

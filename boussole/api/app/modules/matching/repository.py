@@ -201,7 +201,14 @@ class SqlAlchemyMatchingRepository:
             )
             .order_by(PreferenceTitle.title)
         )
-        return [list(row[0]) for row in await self._session.execute(stmt)]
+        # ``is_not(None)`` dans le WHERE garantit le non-nul, mais la colonne
+        # reste typée « nullable » : on filtre explicitement plutôt que de
+        # forcer le type, pour que la garantie reste lisible dans le code.
+        return [
+            list(embedding)
+            for row in await self._session.execute(stmt)
+            if (embedding := row[0]) is not None
+        ]
 
     async def get_cached(
         self, profile_id: uuid.UUID, job_id: uuid.UUID

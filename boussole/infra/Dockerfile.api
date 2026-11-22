@@ -12,7 +12,7 @@ WORKDIR /build
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY api/pyproject.toml ./
+COPY api/pyproject.toml api/constraints.txt ./
 # Installe les dépendances seules d'abord (cache de couche), puis le code.
 COPY api/app ./app
 COPY api/alembic ./alembic
@@ -25,7 +25,14 @@ COPY api/config ./config
 # démarrage de l'API, du worker ET du beat (même image). Un extra qu'aucun
 # environnement réel n'installe n'est pas un extra, c'est une dépendance
 # absente. Sans DSN, le paquet est simplement inerte.
-RUN pip install ".[observability]"
+#
+# `-c constraints.txt` : les versions exactes avec lesquelles la suite est
+# passée. Sans ce fichier, ce `pip install` prenait le dernier état de PyPI
+# au moment du build — deux images construites de la MÊME révision du dépôt
+# n'étaient pas la même image. Le cas s'est produit : `anthropic` 2.0 a
+# remplacé `httpx` par `httpx2` et refuse le client HTTP que le provider lui
+# passe. Rien dans le dépôt n'avait changé, et l'image aurait été cassée.
+RUN pip install -c constraints.txt ".[observability]"
 
 # ---------- Étape 2 : runtime minimal non-root ----------
 FROM python:3.12-slim AS runtime

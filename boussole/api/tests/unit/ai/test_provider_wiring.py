@@ -83,8 +83,35 @@ class TestProviderSelection:
 
     def test_default_configuration_never_activates_a_real_provider(self) -> None:
         """Garde-fou Q4/Q38 : sans configuration explicite, aucun appel réseau
-        n'est possible — l'activation relève d'une décision juridique."""
-        assert get_settings().ai_provider == "fake"
+        n'est possible — l'activation relève d'une décision juridique.
+
+        Le défaut est ``rules`` et non ``fake`` depuis que le factice a été
+        reconnu comme un piège : sa sortie ``extract_cv`` est « vide mais
+        valide », si bien que déposer un CV aboutissait à un écran de revue
+        SANS proposition, sans erreur, et donc à un profil vide — sur lequel
+        le moteur de matching n'a rien à comparer. ``rules`` extrait
+        réellement, sans clé ni réseau, donc sans rien changer à la propriété
+        vérifiée ici.
+        """
+        assert get_settings().ai_provider == "rules"
+
+    def test_le_defaut_nest_pas_le_provider_factice(self) -> None:
+        """Garde explicite, et pas une redite du test précédent : il nomme la
+        valeur INTERDITE. Un retour à ``fake`` par défaut remettrait le
+        produit dans l'état où son parcours central ne fonctionnait pas, et
+        ce test est le seul endroit qui le dirait."""
+        from app.ai.providers.factory import FAKE
+
+        assert get_settings().ai_provider != FAKE
+
+    def test_le_defaut_najoute_aucune_dependance_reseau(self) -> None:
+        """La raison pour laquelle ``rules`` peut être le défaut : il ne
+        demande ni clé ni accès réseau. S'il en demandait un jour, il ne
+        pourrait plus l'être."""
+        from app.ai.providers.factory import build_provider
+        from app.ai.providers.rules import RulesProvider
+
+        assert isinstance(build_provider(get_settings().ai_provider), RulesProvider)
 
     def test_ingestion_uses_fake_by_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from app.modules.ingestion import service as ingestion_service

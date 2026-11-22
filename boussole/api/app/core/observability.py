@@ -45,7 +45,7 @@ sûrement qu'une variable absente.
 """
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from app.core.config import Settings, get_settings
 from app.core.redaction import redact_message, strip_query
@@ -202,7 +202,14 @@ def configure_observability(settings: Settings | None = None) -> bool:
         # automatique d'identifiants utilisateur constituerait un transfert
         # de données personnelles non prévu au registre.
         send_default_pii=False,
-        before_send=scrub_event,
+        # `cast` et non une annotation sur `scrub_event` : le SDK type ce
+        # paramètre avec son propre `sentry_sdk.types.Event`, et
+        # `scrub_event` doit rester une fonction pure sur un dictionnaire,
+        # testable SANS le SDK installé (c'est un extra optionnel). Importer
+        # son type ici, où le SDK est forcément présent, est sans effet sur
+        # le reste du module. Signalé par mypy 2.x, pas par 1.x — la suite
+        # tournait sur une version plus ancienne que celle de l'image.
+        before_send=cast("Any", scrub_event),
         # Les fils d'Ariane du SDK (requêtes HTTP sortantes, SQL) ne sont pas
         # filtrés par ``before_send`` de façon fiable : on les coupe aussi.
         max_breadcrumbs=0,

@@ -1,0 +1,196 @@
+"""Extraction d'offre par RÈGLES — étage 2 déterministe (07 §5.2).
+
+``extract_job`` est l'étage 2 de l'ingestion : il ne sert qu'à ce que les
+règles déterministes de l'étage 1 n'ont pas su établir, et **ses valeurs ne
+priment jamais** sur celles de l'étage 1. Ce module tient ce rôle sans
+modèle de langue.
+
+**Ce qu'il extrait.** Les compétences et les langues ÉNUMÉRÉES dans la
+description — listes à puces, lignes « Compétences : … », énumérations
+séparées par des virgules. Rien d'autre : ni séniorité, ni contrat, ni
+télétravail, ni salaire, parce que l'étage 1 les établit déjà par règles et
+qu'un second avis par règles n'y ajouterait aucune information.
+
+**Ce qu'il ne fait pas.** Il ne lit pas la prose. « Vous travaillerez sur une
+architecture moderne orientée services » ne donne aucune compétence, et c'est
+voulu : en tirer « architecture » ou « services » serait inventer une exigence
+que l'employeur n'a pas écrite. Une description sans énumération produit un
+avertissement, et la dimension « compétences » du score reste à l'état
+« inconnu » — ce que le produit sait déjà représenter.
+
+**Requis ou apprécié.** Déduit des intitulés de section (« Profil recherché »
+contre « Serait un plus ») puis des mots de la ligne (« exigé », « apprécié »).
+Sans indice, la compétence est comptée comme requise avec une confiance
+basse : c'est la lecture usuelle d'une liste d'exigences, mais c'est une
+lecture.
+"""
+
+import re
+from typing import Any
+
+from app.ai.extraction.cv_rules import (
+    _ETIQUETTE,
+    _LANGUES,
+    _LISTE,
+    _NIVEAUX,
+    _citation,
+    _cle,
+    _est_puce,
+    _lignes,
+    _normaliser,
+    _sans_accents,
+    est_libelle,
+    mentionne_une_langue,
+)
+
+#: Confiance d'une compétence énumérée dans une liste explicite.
+CONF_ENUMEREE = 0.8
+
+#: Confiance quand le caractère requis/apprécié n'est qu'une lecture.
+CONF_LECTURE = 0.5
+
+_SECTIONS_REQUISES = (
+    "competences", "competences requises", "competences techniques",
+    "profil recherche", "profil", "pre requis", "prerequis", "requis",
+    "requirements", "required skills", "must have", "skills",
+    "ce que nous attendons", "votre profil", "stack technique", "stack",
+    "technologies",
+)
+
+_SECTIONS_APPRECIEES = (
+    "serait un plus", "un plus", "atouts", "bonus", "nice to have",
+    "nice to haves", "competences appreciees", "idealement",
+    "ce serait un plus", "plus appreciables",
+)
+
+_MOTS_REQUIS = re.compile(
+    r"\b(exig[ée]e?s?|requise?s?|obligatoires?|imp[ée]ratifs?|ma[îi]trise|"
+    r"indispensables?|solides?\s+connaissances?|required|mandatory)\b",
+    re.IGNORECASE,
+)
+
+_MOTS_APPRECIES = re.compile(
+    r"\b(appr[ée]ci[ée]e?s?|un\s+plus|atout|bonus|id[ée]alement|souhait[ée]e?s?|"
+    r"nice\s+to\s+have|plus|optionnels?)\b",
+    re.IGNORECASE,
+)
+
+
+def _nature_de_section(ligne: str) -> str | None:
+    """``"requis"``, ``"apprecie"`` ou ``None`` pour une ligne de titre."""
+    if len(ligne) > 45:
+        return None
+    titre = _cle(ligne)
+    if titre in _SECTIONS_APPRECIEES:
+        return "apprecie"
+    if titre in _SECTIONS_REQUISES:
+        return "requis"
+    return None
+
+
+def _libelles(corps: str) -> list[str]:
+    """Libellés d'une énumération — rejette tout ce qui ressemble à une phrase."""
+    return [
+        libelle
+        for libelle in (
+            morceau.strip(" .·•-–—()[]") for morceau in _LISTE.split(corps)
+        )
+        if est_libelle(libelle)
+    ]
+
+
+def parse_job(description: str) -> dict[str, Any]:
+    """Extraction par règles d'une description d'offre.
+
+    Ne rend que des sous-chaînes de la description. Aucun attribut d'étage 1
+    (séniorité, contrat, télétravail, salaire) n'est proposé.
+    """
+    lignes = _lignes(description)
+    avertissements: list[str] = []
+    requises: list[dict[str, Any]] = []
+    appreciees: list[dict[str, Any]] = []
+    langues: list[dict[str, Any]] = []
+    vus: set[str] = set()
+    vues_langues: set[str] = set()
+    section: str | None = None
+
+    for position, ligne in enumerate(lignes):
+        nature = _nature_de_section(ligne.texte)
+        if nature is not None:
+            section = nature
+            continue
+
+        citation = _citation(lignes, position, position + 1)
+
+        # --- langues : reconnues partout, la mention est souvent isolée
+        #     (« Anglais courant exigé ») et jamais dans une section à elle.
+        sans_accents = _sans_accents(ligne.texte).casefold()
+        for nom, code in _LANGUES.items():
+            if code in vues_langues or not re.search(rf"\b{nom}\b", sans_accents):
+                continue
+            niveau = next(
+                (cecrl for mot, cecrl in _NIVEAUX if re.search(rf"\b{mot}\b", sans_accents)),
+                None,
+            )
+            vues_langues.add(code)
+            if niveau is None:
+                avertissements.append(
+                    f"Langue mentionnée sans niveau ({code}) : exigence non chiffrée."
+                )
+            langues.append(
+                {
+                    "lang_code": code,
+                    "min_level": niveau or "B1",
+                    "confidence": CONF_ENUMEREE if niveau else 0.4,
+                    "evidence": {"quote": citation},
+                }
+            )
+
+        # --- compétences : seulement une ÉNUMÉRATION, jamais de la prose
+        corps = re.sub(r"^[-–—*•·▪•]\s*", "", ligne.texte)
+        etiquette = _ETIQUETTE.match(corps)
+        corps_sans_etiquette = _ETIQUETTE.sub("", corps, count=1)
+        libelles = _libelles(corps_sans_etiquette)
+        # Une ligne hors section, sans puce et sans étiquette, n'est pas une
+        # liste d'exigences : c'est du texte de présentation.
+        if section is None and not _est_puce(ligne.texte) and etiquette is None:
+            continue
+        if len(libelles) == 1 and not (_est_puce(ligne.texte) or etiquette or section):
+            continue
+
+        if _MOTS_APPRECIES.search(ligne.texte):
+            requis, confiance = False, CONF_ENUMEREE
+        elif _MOTS_REQUIS.search(ligne.texte):
+            requis, confiance = True, CONF_ENUMEREE
+        elif section == "apprecie":
+            requis, confiance = False, CONF_ENUMEREE
+        else:
+            requis, confiance = True, CONF_LECTURE
+
+        for libelle in libelles:
+            cle = libelle.casefold()
+            if cle in vus or mentionne_une_langue(libelle):
+                continue
+            if _normaliser(libelle).casefold() not in _normaliser(citation).casefold():
+                continue
+            vus.add(cle)
+            element = {
+                "label": libelle[:100],
+                "confidence": confiance,
+                "evidence": {"quote": citation},
+            }
+            (requises if requis else appreciees).append(element)
+
+    if not requises and not appreciees:
+        avertissements.append(
+            "Aucune compétence énumérée dans la description : extraction par "
+            "règles sans résultat. La dimension « compétences » du score reste "
+            "inconnue pour cette offre."
+        )
+
+    return {
+        "skills_required": requises,
+        "skills_nice": appreciees,
+        "languages": langues,
+        "warnings": avertissements,
+    }

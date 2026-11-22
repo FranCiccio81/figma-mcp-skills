@@ -29,7 +29,25 @@ dependencies = [
     # app/ai/providers/anthropic.py). Le plancher précédent (0.40) autorisait
     # une installation où le SDK rejette le paramètre : l'appel échouait à
     # l'exécution, en production, sans qu'aucun test ne puisse l'attraper.
-    "anthropic>=0.77",
+    #
+    # PLAFOND < 1 : le SDK 1.0 a remplacé `httpx` par `httpx2` et refuse un
+    # `http_client=httpx.Client(...)` :
+    #
+    #     TypeError: Invalid `http_client` argument; `httpx.Client` is from
+    #     the `httpx` package, but this SDK uses `httpx2`.
+    #
+    # Précision importante, parce qu'elle change la décision : le PROVIDER
+    # n'est pas concerné — il construit `anthropic.Anthropic(api_key=...)`
+    # sans client et fonctionnerait avec un SDK 2.x. C'est le HARNAIS DE
+    # TEST qui injecte un transport `httpx` simulé (tests/unit/ai/conftest.py)
+    # pour ne jamais toucher le réseau. Sans plafond, les 24 tests du
+    # provider ne peuvent plus s'exécuter, et nous livrerions une image dont
+    # le SDK n'a JAMAIS été testé — précisément ce que ce plafond empêche.
+    #
+    # Lever le plafond demande donc de porter le harnais sur `httpx2`, en
+    # gardant `httpx` pour les connecteurs d'offres. Chantier à part.
+    # Trouvé en reconstruisant le conteneur à neuf, pas en relecture.
+    "anthropic>=0.77,<1",
 ]
 
 [project.optional-dependencies]

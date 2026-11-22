@@ -14,7 +14,7 @@ API_DIR := api
 PY := .venv/bin/python
 ALEMBIC := .venv/bin/alembic
 
-.PHONY: venv up down migrate seed seed-demo test test-integration evaluate demo lint typecheck api-dev openapi-gen
+.PHONY: venv geler-dependances up down migrate seed seed-demo test test-integration evaluate demo lint typecheck api-dev openapi-gen
 
 venv: ## Crée api/.venv et installe l'API + ses outils de développement
 	@command -v python3.12 >/dev/null 2>&1 || { \
@@ -25,8 +25,23 @@ venv: ## Crée api/.venv et installe l'API + ses outils de développement
 	# `observability` est installé ici comme dans l'image (infra/Dockerfile.api) :
 	# sans lui, poser SENTRY_DSN en local fait échouer le démarrage, et on
 	# cherche longtemps.
-	cd $(API_DIR) && .venv/bin/pip install -e ".[dev,observability]"
+	# `-c constraints.txt` : les versions VÉRIFIÉES, les mêmes que celles de
+	# l'image (infra/Dockerfile.api). Sans ce fichier, pyproject.toml ne
+	# déclare que des planchers et chaque installation prend le dernier état
+	# de PyPI — c'est ainsi qu'`anthropic` est passé en 2.x et a fait tomber
+	# 24 tests du provider sans qu'une ligne du dépôt ait changé.
+	cd $(API_DIR) && .venv/bin/pip install -c constraints.txt -e ".[dev,observability]"
 	@echo "Prêt : make test, make lint, make typecheck."
+
+geler-dependances: ## Régénère api/constraints.txt depuis le venv courant
+	@echo "À ne lancer QU'APRÈS une suite verte — ce fichier devient la"
+	@echo "référence de l'image de production."
+	cd $(API_DIR) && .venv/bin/python -m pip freeze --exclude-editable \
+	  | grep -v '^boussole-api' | sort > .constraints.corps
+	cd $(API_DIR) && sed -n '/^[^#]/q;p' constraints.txt > .constraints.entete
+	cd $(API_DIR) && cat .constraints.entete .constraints.corps > constraints.txt
+	cd $(API_DIR) && rm -f .constraints.entete .constraints.corps
+	@echo "api/constraints.txt régénéré."
 
 up: ## Démarre postgres, redis ×2, minio, mailpit, api, worker, beat, web
 	$(COMPOSE) up -d --build

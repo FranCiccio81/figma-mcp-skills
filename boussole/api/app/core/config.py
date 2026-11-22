@@ -125,7 +125,14 @@ class Settings(BaseSettings):
     # Défaut **fake** : le provider réel n'est JAMAIS actif implicitement, et
     # jamais sans clé (voir app/ai/providers/anthropic.py — activation
     # conditionnée à la résolution de Q4, à confirmer par revue juridique).
-    ai_provider: str = "fake"  # fake | anthropic 🟡
+    #: Provider LLM. ``rules`` par DÉFAUT (et non ``fake``) : le factice rend
+    #: une extraction « vide mais valide », si bien qu'une installation neuve
+    #: laissait le dépôt de CV sans aucune proposition, sans erreur, et donc
+    #: le profil vide — état sur lequel le moteur de matching n'a rien à
+    #: comparer. ``rules`` extrait réellement, sans clé ni réseau, et ne rend
+    #: que des sous-chaînes du document. ``fake`` reste accessible, mais il
+    #: faut le demander. Voir app/ai/providers/rules.py.
+    ai_provider: str = "rules"  # rules | fake | anthropic 🟡
     #: Second provider (D08) essayé quand le primaire est en échec / circuit
     #: ouvert. Vide = pas de fallback (dégradation directe, D18).
     ai_fallback_provider: str = ""

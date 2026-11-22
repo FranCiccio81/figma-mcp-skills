@@ -203,7 +203,7 @@ Extrait — les variables qu'on touche en premier :
 | `S3_SSE` | `none` \| `AES256` \| `aws:kms` — **`none` fait échouer le démarrage dès `staging`** | `AES256` (`none` dans le compose) |
 | `PRIVACY_SIGNING_KEY` | HMAC des liens d'export RGPD — 🔴 **défaut public, aucun garde-fou** | `boussole-dev-privacy-signing` |
 | `FORWARDED_ALLOW_IPS` | proxies de confiance pour `X-Forwarded-For` (uvicorn **et** application) | `127.0.0.1` |
-| `AI_PROVIDER` | `fake` \| `anthropic` — le provider réel n'est jamais actif implicitement | `fake` |
+| `AI_PROVIDER` | `rules` (extraction par règles, sans clé ni réseau) \| `anthropic` \| `fake` (**extraction VIDE — tests seulement**) | `rules` |
 | `EMBEDDINGS_PROVIDER` | `hashing` (local, déterministe) \| `managed` (squelette, Q11) | `hashing` |
 | `FEATURE_SOURCE_*` | connecteurs d'offres derrière flags (Q2/Q3 non tranchées) | `false` |
 | `SCORING_CONFIG_PATH` | config de scoring versionnée | `config/scoring-config.json` |
