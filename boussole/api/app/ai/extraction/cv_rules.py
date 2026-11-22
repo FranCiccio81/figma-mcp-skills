@@ -279,6 +279,12 @@ MOTS_MAX = 5
 _PRONOM = re.compile(r"^(?:j'|je|nous|vous|tu|il|elle|on|we|you|i)\b", re.IGNORECASE)
 
 
+#: Attributs HTML qui survivent à la conversion d'une annonce en texte :
+#: « meta-viewport: width=device-width » s'est retrouvé en « compétence
+#: exigée » sur une offre réelle, et donc en « compétence manquante » dans
+#: l'explication d'un score.
+_RESIDU_HTML = re.compile(r"\bmeta-\w+|=\s*\w+-\w+|width=|charset", re.IGNORECASE)
+
 #: Un libellé doit porter de la LETTRE. « \\ \\ », « — », « 100% » sont des
 #: résidus de mise en forme, pas des compétences : vus sur de vraies annonces.
 _DEUX_LETTRES = re.compile(r"[^\W\d_].*[^\W\d_]", re.UNICODE)
@@ -292,6 +298,7 @@ def est_libelle(texte: str) -> bool:
         and _PRONOM.match(texte) is None
         and _DEUX_LETTRES.search(texte) is not None
         and "\\" not in texte
+        and _RESIDU_HTML.search(texte) is None
     )
 
 
