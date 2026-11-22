@@ -100,16 +100,60 @@ def _feature_enabled(slug: str) -> bool:
     }.get(slug, False)
 
 
+class SourceMalConfiguree(RuntimeError):
+    """Source activée par son drapeau, mais sans ce qu'il lui faut pour servir.
+
+    Le drapeau ``FEATURE_SOURCE_*`` dit « j'ai tranché la question
+    juridique » ; il ne dit pas « les identifiants sont posés ». Sans cette
+    garde, les deux cas se terminaient mal, et différemment :
+
+    - France Travail sans identifiants demandait un jeton OAuth avec un
+      ``client_id`` vide, et recevait un 400 du serveur de France Travail —
+      message d'erreur d'un tiers, au fond d'un journal de worker, sans
+      rapport apparent avec une variable d'environnement oubliée ;
+    - Greenhouse ou Lever sans liste de boards parcouraient une liste VIDE
+      et rendaient zéro offre, **sans la moindre erreur**. L'exploitant
+      voyait une ingestion « réussie » et un produit sans offres, et
+      conclurait à un défaut du moteur.
+
+    Le second cas est le plus dangereux : c'est le même silence que celui
+    du provider factice. Une activation incomplète doit refuser bruyamment.
+    """
+
+
 def _build_connector(slug: str) -> Connector:
     ingestion_settings = get_ingestion_settings()
     if slug == "france-travail":
+        if not (
+            ingestion_settings.france_travail_client_id
+            and ingestion_settings.france_travail_client_secret
+        ):
+            raise SourceMalConfiguree(
+                "FEATURE_SOURCE_FRANCE_TRAVAIL=true mais les identifiants "
+                "manquent. Poser INGESTION_FRANCE_TRAVAIL_CLIENT_ID et "
+                "INGESTION_FRANCE_TRAVAIL_CLIENT_SECRET (inscription libre "
+                "sur francetravail.io, application « Offres d'emploi v2 »)."
+            )
         return FranceTravailConnector(
             client_id=ingestion_settings.france_travail_client_id,
             client_secret=ingestion_settings.france_travail_client_secret,
         )
     if slug == "greenhouse":
+        if not ingestion_settings.greenhouse_board_list:
+            raise SourceMalConfiguree(
+                "FEATURE_SOURCE_GREENHOUSE=true mais aucun board déclaré. "
+                "Poser INGESTION_GREENHOUSE_BOARDS=\"token:Nom Entreprise,…\" "
+                "— il n'y a pas de découverte automatique (07 §2), chaque "
+                "board est homologué explicitement."
+            )
         return GreenhouseConnector(boards=ingestion_settings.greenhouse_board_list)
     if slug == "lever":
+        if not ingestion_settings.lever_site_list:
+            raise SourceMalConfiguree(
+                "FEATURE_SOURCE_LEVER=true mais aucun site déclaré. Poser "
+                "INGESTION_LEVER_SITES=\"token:Nom Entreprise,…\" — il n'y a "
+                "pas de découverte automatique (07 §2)."
+            )
         return LeverConnector(sites=ingestion_settings.lever_site_list)
     if slug == DEMO_SLUG:
         # Deuxième barrière, après le feature flag : le corpus est FICTIF et

@@ -209,6 +209,43 @@ Extrait — les variables qu'on touche en premier :
 | `SCORING_CONFIG_PATH` | config de scoring versionnée | `config/scoring-config.json` |
 | `SENTRY_DSN` / `OTEL_EXPORTER_OTLP_ENDPOINT` | 🟡 déclarés mais **jamais lus par le code** — sans effet | vide |
 
+## D'où viennent les offres
+
+**Un déploiement neuf n'a AUCUNE offre.** Ce n'est pas un oubli : les trois
+connecteurs sont écrits et testés, mais désactivés derrière des drapeaux, en
+attente d'une décision qui n'est pas technique.
+
+| Source | État du code | Ce qui manque |
+|--------|--------------|---------------|
+| **France Travail** | connecteur complet (OAuth2, pagination, curseur incrémental) | des identifiants — inscription libre sur [francetravail.io](https://francetravail.io), application « Offres d'emploi v2 » |
+| **Greenhouse** / **Lever** | connecteurs complets, aucune authentification requise | une décision sur les CGU, board par board (🟡 Q3) |
+| **Corpus de démonstration** | 12 offres FICTIVES | rien — mais il **refuse** de s'activer hors développement, et c'est délibéré (D34) |
+
+Activer France Travail, une fois la question juridique tranchée :
+
+```bash
+FEATURE_SOURCE_FRANCE_TRAVAIL=true
+INGESTION_FRANCE_TRAVAIL_CLIENT_ID=...
+INGESTION_FRANCE_TRAVAIL_CLIENT_SECRET=...
+```
+
+Les trois ensemble, jamais le drapeau seul : une source activée sans ses
+identifiants **refuse de se construire**, avec un message qui nomme les
+variables manquantes. C'était nécessaire — auparavant, un board ATS activé
+sans liste parcourait une liste vide, n'ingérait rien et ne signalait rien :
+l'ingestion se déclarait réussie et le produit restait sans offres.
+
+Pour Greenhouse et Lever, il n'y a **pas de découverte automatique** (07 §2) :
+chaque board est déclaré explicitement.
+
+```bash
+FEATURE_SOURCE_GREENHOUSE=true
+INGESTION_GREENHOUSE_BOARDS="acme:ACME Corp,globex:Globex"
+```
+
+Enfin, le produit ne prétend pas couvrir toutes les offres du web — il couvre
+les sources qu'il a le droit d'exploiter, et le dit.
+
 ## Garde-fous de démarrage
 
 L'application **refuse de démarrer** — API *et* workers Celery, à l'import — plutôt que
